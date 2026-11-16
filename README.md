@@ -71,6 +71,7 @@ The application creates this state after the window is closed. `--config PATH`
 selects another state file, and `--check-config` validates it without opening
 an X11 window. GnuChanSettings provides a GnuChanWelcome category for this
 file.
+The shipped initial state used by build checks is `src/config/config.conf`.
 
 ## Included programs
 

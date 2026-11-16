@@ -11,6 +11,6 @@ cd "$ROOT"
 make clean
 make test
 build/GnuChanWelcome --version
-build/GnuChanWelcome --check-config --config examples/welcome.conf
+build/GnuChanWelcome --check-config --config src/config/config.conf
 sh -n install.sh uninstall.sh tests/test_install.sh
 echo "C/X11 build, configuration, and installer checks passed."

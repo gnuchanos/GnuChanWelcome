@@ -23,8 +23,10 @@
 #define WINDOW_HEIGHT 680
 #define HEADER_HEIGHT 104
 #define FOOTER_HEIGHT 58
-#define CARD_GAP 12
-#define TEXT_MARGIN 22
+#define CARD_GAP 16
+#define TEXT_MARGIN 24
+#define SCROLLBAR_WIDTH 6
+#define SCROLLBAR_GUTTER 16
 
 typedef struct Program {
     const char *name;
@@ -70,6 +72,8 @@ typedef struct App {
     int tab;
     int scroll;
     int content_height;
+    int scrollbar_drag;
+    int scrollbar_drag_offset;
     int running;
     char config_path[PATH_MAX];
 } App;
@@ -86,35 +90,35 @@ static const char *const tab_titles[TAB_COUNT] = {
 static const char *const tab_descriptions[TAB_COUNT] = {
     "Welcome to GnuChan",
     "The parts of the desktop you see and use every day.",
-    "Useful applications for commands, files, images, audio, and system activity.",
-    "Configure audio, networking, Bluetooth, and the GnuChan system."
+    "Applications for files, images, audio, and system tasks.",
+    "Audio, network, Bluetooth, and system preferences."
 };
 
 static const Program programs[PROGRAM_COUNT] = {
-    {"GnuChanDM", "The graphical login screen.", "~/.config/GnuChanDM/GnuChanDM.conf", "GnuChanDM", 1},
-    {"GnuChanWM", "The window manager that arranges and manages your windows.", "~/.config/GnuChanWM/GnuChanWM.conf", "GnuChanWM", 1},
-    {"GnuChanDock", "The desktop dock for launching and switching between programs.", "~/.config/GnuChanDock/GnuChanDock.conf", "GnuChanDock", 1},
-    {"GnuChanDesktop", "Set your wallpaper, background colour, and display layout.", "~/.config/gnuchan-desktop/panel.conf", "GnuChanDesktop", 1},
-    {"GnuChanFileManager", "Browse files and folders, including hidden files.", "~/.config/GnuChanFileManager/config.conf", "GnuChanFileManager", 1},
-    {"GnuChanImageViewer", "View, organize, and make basic edits to images.", "No user configuration file", "No dedicated Settings category", 2},
-    {"GnuChanLockScreen", "Lock the screen and require your password to unlock it (installed as GnuChanSL).", "~/.config/GnuChanSL/GnuChanSL.conf", "GnuChanSL", 1},
-    {"GnuChanBrowser", "A lightweight web browser for visiting websites.", "GnuChanBrowser.conf template (not loaded by the browser)", "Not currently available in GnuChanSettings", 2},
-    {"GnuChanGUI", "A reusable GUI toolkit/library; it is not a launchable desktop app.", "No standalone config (library)", "No standalone Settings category (library)", 2},
-    {"GnuChanTerm", "A terminal for running shell commands.", "~/.config/GnuChanTerm/GnuChanTerm.conf", "GnuChanTerm", 2},
-    {"GnuChanFetch", "Show system information in the terminal.", "~/.config/GnuChanFetch/GnuChanFetch.conf", "GnuChanFetch", 2},
-    {"GnuChanRunner", "Find and launch installed programs from the keyboard.", "~/.config/GnuChanRunner/config.conf", "GnuChanRunner", 2},
-    {"GnuChanSS", "The screen saver.", "~/.config/GnuChanSS/GnuChanSS.conf", "GnuChanSS", 2},
-    {"GnuChanNotification", "Display desktop notification bubbles.", "~/.config/GnuChanNotification/GnuChanNotification.conf", "GnuChanNotification", 2},
-    {"GnuChanScreenShoot", "Capture screenshots and choose where they are saved.", "~/.config/GnuChanScreenShoot/GnuChanScreenShoot.conf", "GnuChanScreenShoot", 2},
-    {"GnuChanSoftwareCenter", "Browse packages and manage GnuChan updates.", "~/.config/GnuChanSoftwareCenter/GnuChanSoftwareCenter.conf", "GnuChanSoftwareCenter", 2},
-    {"GnuChanSoundRecord", "Record audio from an available microphone.", "~/.config/GnuChanSoundRecord/config.conf", "No dedicated Settings category", 2},
-    {"GnuChanTop", "Monitor system processes and resource use.", "~/.config/GnuChanTop/GnuChanTop.conf", "GnuChanTop", 2},
-    {"GnuChanSettings", "The control panel for configuring GnuChan programs and system options.", "~/.config/GnuChanSettings/system.conf", "System", 3},
-    {"GnuChanSound", "Control PipeWire audio; its language preference is shared with GnuChan apps.", "~/.config/GnuChanSettings/system.conf", "GnuChanSound", 3},
-    {"GnuChanWifi", "Connect to and manage Wi-Fi networks.", "~/.config/GnuChanWifi/config.conf", "GnuChanWifi", 3},
-    {"GnuChanNetworkManager", "Configure network interfaces, DNS, and the resolver.", "~/.config/GnuChanNetworkManager/config.conf", "GnuChanNetworkManager", 3},
-    {"GnuChanBluetooth", "Discover and manage Bluetooth adapters and paired devices.", "~/.config/GnuChanBluetooth/config.json (optional)", "No dedicated Settings category", 3},
-    {"GnuChanWelcome", "This first-login guide introduces GnuChan programs and settings.", "~/.config/GnuChanWelcome/welcome.conf", "GnuChanWelcome", 3}
+    {"GnuChan DM", "The graphical login screen.", "~/.config/GnuChanDM/GnuChanDM.conf", "GnuChan DM", 1},
+    {"GnuChan WM", "The window manager that arranges and manages your windows.", "~/.config/GnuChanWM/GnuChanWM.conf", "GnuChan WM", 1},
+    {"GnuChan Dock", "The desktop dock for launching and switching between programs.", "~/.config/GnuChanDock/GnuChanDock.conf", "GnuChan Dock", 1},
+    {"GnuChan Desktop", "Set your wallpaper, background colour, and display layout.", "~/.config/gnuchan-desktop/panel.conf", "GnuChan Desktop", 1},
+    {"GnuChan File Manager", "Browse files and folders, including hidden files.", "~/.config/GnuChanFileManager/config.conf", "GnuChan File Manager", 1},
+    {"GnuChan Image Viewer", "View, organize, and make basic edits to images.", "No user configuration file", "No dedicated Settings category", 2},
+    {"GnuChan Lock Screen", "Lock the screen and require your password to unlock it (installed as GnuChanSL).", "~/.config/GnuChanSL/GnuChanSL.conf", "GnuChan Lock Screen", 1},
+    {"GnuChan Browser", "A lightweight web browser for visiting websites.", "Bookmarks only; no preferences file", "No dedicated Settings category", 2},
+    {"GnuChan GUI", "A reusable GUI toolkit/library; it is not a launchable desktop app.", "No standalone config (library)", "No standalone Settings category (library)", 2},
+    {"GnuChan Term", "A terminal for running shell commands.", "~/.config/GnuChanTerm/GnuChanTerm.conf", "GnuChan Term", 2},
+    {"GnuChan Fetch", "Show system information in the terminal.", "~/.config/GnuChanFetch/GnuChanFetch.conf", "GnuChan Fetch", 2},
+    {"GnuChan Runner", "Find and launch installed programs from the keyboard.", "~/.config/GnuChanRunner/config.conf", "GnuChan Runner", 2},
+    {"GnuChan Screen Saver", "The screen saver.", "~/.config/GnuChanSS/GnuChanSS.conf", "GnuChan Screen Saver", 2},
+    {"GnuChan Notification", "Display desktop notification bubbles.", "~/.config/GnuChanNotification/GnuChanNotification.conf", "GnuChan Notification", 2},
+    {"GnuChan Screenshot", "Capture screenshots and choose where they are saved.", "~/.config/GnuChanScreenShoot/GnuChanScreenShoot.conf", "GnuChan Screenshot", 2},
+    {"GnuChan Software Center", "Browse packages and manage GnuChan updates.", "~/.config/GnuChanSoftwareCenter/GnuChanSoftwareCenter.conf", "GnuChan Software Center", 2},
+    {"GnuChan Sound Record", "Record audio from an available microphone.", "~/.config/GnuChanSoundRecord/config.conf", "GnuChan Sound Record", 2},
+    {"GnuChan Top", "Monitor system processes and resource use.", "~/.config/GnuChanTop/GnuChanTop.conf", "GnuChan Top", 2},
+    {"GnuChan Settings", "The control panel for configuring GnuChan programs and system options.", "~/.config/GnuChanSettings/system.conf", "System", 3},
+    {"GnuChan Sound", "Control PipeWire audio; its language preference is shared with GnuChan apps.", "~/.config/GnuChanSettings/system.conf", "GnuChan Sound", 3},
+    {"GnuChan Wi-Fi", "Connect to and manage Wi-Fi networks.", "~/.config/GnuChanWifi/config.conf", "GnuChan Wi-Fi", 3},
+    {"GnuChan Network Manager", "Configure network interfaces, DNS, and the resolver.", "~/.config/GnuChanNetworkManager/config.conf", "GnuChan Network Manager", 3},
+    {"GnuChan Bluetooth", "Discover and manage Bluetooth adapters and paired devices.", "~/.config/GnuChanBluetooth/config.json (optional)", "GnuChan Bluetooth", 3},
+    {"GnuChan Welcome", "This first-login guide introduces GnuChan programs and settings.", "~/.config/GnuChanWelcome/welcome.conf", "GnuChan Welcome", 3}
 };
 
 static int color_alloc(App *app, XftColor *color, const char *hex) {
@@ -240,8 +244,10 @@ static int card_height(App *app, const Program *program, int width) {
                                            text_width_available, app->font);
     int settings_lines = wrapped_line_count(app, program->settings,
                                              text_width_available, app->font);
-    return 2 * TEXT_MARGIN + app->bold->ascent + 8 +
-           (description_lines + config_lines + settings_lines + 2) * line_height + 12;
+    return 2 * TEXT_MARGIN + app->bold->ascent + app->bold->descent + 10 +
+           description_lines * line_height + 10 + line_height + 4 +
+           config_lines * line_height + 10 + line_height + 4 +
+           settings_lines * line_height + app->font->descent;
 }
 
 static int content_y(void) {
@@ -255,7 +261,7 @@ static int viewport_height(App *app) {
 
 static void measure_content(App *app) {
     int y = 16;
-    int width = app->width - 48;
+    int width = app->width - 40 - SCROLLBAR_GUTTER;
     if (app->tab == 0) {
         app->content_height = viewport_height(app);
         return;
@@ -307,22 +313,22 @@ static void draw_header(App *app) {
 
 static void draw_welcome_page(App *app, int x, int y, int width, int height) {
     (void)height;
-    fill_rect(app, x, y, (unsigned int)width, 226, &app->panel);
-    draw_rect(app, x, y, (unsigned int)width, 226, &app->edge);
+    fill_rect(app, x, y, (unsigned int)width, 260, &app->panel);
+    draw_rect(app, x, y, (unsigned int)width, 260, &app->edge);
     text_at(app, app->bold, &app->accent, x + TEXT_MARGIN, y + 36,
             "Your GnuChan desktop is ready");
     draw_wrapped(app,
-        "Explore the programs and tools included with GnuChan. Select a tab to see what each one does, where its configuration lives, and which GnuChanSettings category controls it.",
+        "Explore the programs and tools included with GnuChan. Select a tab to learn what each one does and where its preferences are managed.",
         x + TEXT_MARGIN, y + 68, width - 2 * TEXT_MARGIN, app->font,
-        &app->text, app->font->ascent + app->font->descent + 5);
+        &app->text, app->font->ascent + app->font->descent + 7);
     text_at(app, app->font, &app->muted, x + TEXT_MARGIN, y + 154,
-            "Mouse wheel scrolls these pages. Page Up and Page Down also work.");
-    text_at(app, app->font, &app->muted, x + TEXT_MARGIN, y + 181,
-            "Choose Open Settings below to change your desktop theme and system options.");
+            "Use the mouse wheel or Page Up / Page Down to scroll.");
+    text_at(app, app->font, &app->muted, x + TEXT_MARGIN, y + 188,
+            "Open GnuChan Settings below to change desktop and system preferences.");
     char count_text[96];
     snprintf(count_text, sizeof(count_text), "%d GnuChan programs and components",
              PROGRAM_COUNT);
-    text_at(app, app->bold, &app->text, x + TEXT_MARGIN, y + 210, count_text);
+    text_at(app, app->bold, &app->text, x + TEXT_MARGIN, y + 232, count_text);
 }
 
 static void draw_program_card(App *app, const Program *program, int x, int y,
@@ -336,21 +342,21 @@ static void draw_program_card(App *app, const Program *program, int x, int y,
     draw_rect(app, x, y, (unsigned int)width, (unsigned int)height, &app->edge);
     int baseline = y + margin + app->bold->ascent;
     text_at(app, app->bold, &app->accent, text_x, baseline, program->name);
-    baseline += app->bold->descent + 7;
+    baseline += app->bold->descent + 10;
     draw_wrapped(app, program->description, text_x, baseline, available,
                  app->font, &app->text, line_height);
     baseline += wrapped_line_count(app, program->description, available,
-                                   app->font) * line_height + 4;
+                                   app->font) * line_height + 10;
     draw_wrapped(app, "Configuration:", text_x, baseline, available,
                  app->bold, &app->muted, line_height);
-    baseline += line_height;
+    baseline += line_height + 4;
     draw_wrapped(app, program->config, text_x, baseline, available,
                  app->font, &app->muted, line_height);
     baseline += wrapped_line_count(app, program->config, available,
-                                   app->font) * line_height + 3;
-    draw_wrapped(app, "GnuChanSettings:", text_x, baseline, available,
+                                   app->font) * line_height + 10;
+    draw_wrapped(app, "GnuChan Settings:", text_x, baseline, available,
                  app->bold, &app->muted, line_height);
-    baseline += line_height;
+    baseline += line_height + 4;
     draw_wrapped(app, program->settings, text_x, baseline, available,
                  app->font, &app->muted, line_height);
 }
@@ -363,7 +369,7 @@ static void draw_footer(App *app) {
 
     int button_y = y + 11;
     int button_h = 36;
-    const char *settings_label = "Open GnuChanSettings";
+    const char *settings_label = "Open GnuChan Settings";
     int settings_w = text_width(app, app->bold, settings_label) + 28;
     int done_w = text_width(app, app->bold, "Done") + 28;
     int done_x = app->width - 22 - done_w;
@@ -383,6 +389,54 @@ static void draw_footer(App *app) {
             "Scroll with the mouse wheel or Page Up / Page Down");
 }
 
+static void draw_page(App *app);
+
+static int scrollbar_geometry(App *app, int *x, int *track_y,
+                              int *track_height, int *thumb_y,
+                              int *thumb_height, int *maximum) {
+    int view_height = viewport_height(app);
+    *maximum = app->content_height - view_height;
+    if (*maximum <= 0)
+        return 0;
+
+    int body_width = app->width - 40;
+    *x = 20 + body_width - (SCROLLBAR_GUTTER + SCROLLBAR_WIDTH) / 2;
+    *track_y = content_y() + 6;
+    *track_height = view_height - 12;
+    if (*track_height <= 0)
+        return 0;
+
+    *thumb_height = (int)((long long)*track_height * view_height /
+                          app->content_height);
+    if (*thumb_height < 24)
+        *thumb_height = 24;
+    if (*thumb_height > *track_height)
+        *thumb_height = *track_height;
+    *thumb_y = *track_y;
+    if (*maximum > 0 && *track_height > *thumb_height)
+        *thumb_y += (int)((long long)app->scroll *
+                          (*track_height - *thumb_height) / *maximum);
+    return 1;
+}
+
+static void scroll_to_pointer(App *app, int pointer_y, int drag_offset) {
+    int x, track_y, track_height, thumb_y, thumb_height, maximum;
+    if (!scrollbar_geometry(app, &x, &track_y, &track_height,
+                            &thumb_y, &thumb_height, &maximum))
+        return;
+    int available = track_height - thumb_height;
+    if (available <= 0)
+        return;
+    int thumb_top = pointer_y - drag_offset;
+    if (thumb_top < track_y)
+        thumb_top = track_y;
+    if (thumb_top > track_y + available)
+        thumb_top = track_y + available;
+    app->scroll = (int)((long long)(thumb_top - track_y) * maximum /
+                        available);
+    draw_page(app);
+}
+
 static void draw_page(App *app) {
     fill_rect(app, 0, 0, (unsigned int)app->width, (unsigned int)app->height,
               &app->background);
@@ -390,13 +444,15 @@ static void draw_page(App *app) {
 
     int x = 20;
     int y = content_y();
-    int width = app->width - 40;
+    int body_width = app->width - 40;
+    int width = body_width - SCROLLBAR_GUTTER;
     int view_height = viewport_height(app);
-    fill_rect(app, x, y, (unsigned int)width, (unsigned int)view_height,
+    fill_rect(app, x, y, (unsigned int)body_width, (unsigned int)view_height,
               &app->background);
 
     XRectangle clip = { (short)x, (short)y, (unsigned short)width,
                         (unsigned short)view_height };
+    XSetClipRectangles(app->display, app->gc, 0, 0, &clip, 1, Unsorted);
     XftDrawSetClipRectangles(app->draw, 0, 0, &clip, 1);
     if (app->tab == 0) {
         draw_welcome_page(app, x, y, width, view_height);
@@ -412,6 +468,15 @@ static void draw_page(App *app) {
         }
     }
     XftDrawSetClip(app->draw, NULL);
+    XSetClipMask(app->display, app->gc, None);
+    int scrollbar_x, track_y, track_height, thumb_y, thumb_height, maximum;
+    if (scrollbar_geometry(app, &scrollbar_x, &track_y, &track_height,
+                           &thumb_y, &thumb_height, &maximum)) {
+        fill_rect(app, scrollbar_x, track_y, SCROLLBAR_WIDTH,
+                  (unsigned int)track_height, &app->panel);
+        fill_rect(app, scrollbar_x, thumb_y, SCROLLBAR_WIDTH,
+                  (unsigned int)thumb_height, &app->accent);
+    }
     draw_footer(app);
     XFlush(app->display);
 }
@@ -635,20 +700,51 @@ static void free_xft(App *app) {
 }
 
 static void on_click(App *app, int x, int y) {
+    int scrollbar_x, track_y, track_height, thumb_y, thumb_height, maximum;
+    if (y >= content_y() && y < app->height - FOOTER_HEIGHT &&
+        scrollbar_geometry(app, &scrollbar_x, &track_y, &track_height,
+                           &thumb_y, &thumb_height, &maximum) &&
+        x >= scrollbar_x - 5 && x < scrollbar_x + SCROLLBAR_WIDTH + 5 &&
+        y >= track_y && y < track_y + track_height) {
+        app->scrollbar_drag = 1;
+        app->scrollbar_drag_offset =
+            y >= thumb_y && y < thumb_y + thumb_height
+                ? y - thumb_y : thumb_height / 2;
+        scroll_to_pointer(app, y, app->scrollbar_drag_offset);
+        return;
+    }
     if (y >= 72 && y < HEADER_HEIGHT) {
         int current_x = 20;
+        int available = app->width - 40;
+        int widths[TAB_COUNT];
+        int total = 0;
         for (int i = 0; i < TAB_COUNT; i++) {
-            int width = text_width(app, app->bold, tab_titles[i]) + 28;
-            if (x >= current_x && x < current_x + width) {
+            widths[i] = text_width(app, app->bold, tab_titles[i]) + 28;
+            total += widths[i];
+        }
+        int gap = 8;
+        if (total + gap * (TAB_COUNT - 1) > available) {
+            int excess = total + gap * (TAB_COUNT - 1) - available;
+            for (int i = 0; i < TAB_COUNT && excess > 0; i++) {
+                int cut = widths[i] - 84;
+                if (cut > 0) {
+                    if (cut > excess) cut = excess;
+                    widths[i] -= cut;
+                    excess -= cut;
+                }
+            }
+        }
+        for (int i = 0; i < TAB_COUNT; i++) {
+            if (x >= current_x && x < current_x + widths[i]) {
                 change_tab(app, i);
                 return;
             }
-            current_x += width + 8;
+            current_x += widths[i] + gap;
         }
     }
     int footer_y = app->height - FOOTER_HEIGHT;
     if (y < footer_y) return;
-    const char *settings_label = "Open GnuChanSettings";
+    const char *settings_label = "Open GnuChan Settings";
     int settings_w = text_width(app, app->bold, settings_label) + 28;
     int done_w = text_width(app, app->bold, "Done") + 28;
     int done_x = app->width - 22 - done_w;
@@ -673,7 +769,7 @@ static int run_window(App *app) {
         app->display, RootWindow(app->display, app->screen), 0, 0,
         (unsigned int)app->width, (unsigned int)app->height, 0,
         BlackPixel(app->display, app->screen), BlackPixel(app->display, app->screen));
-    XStoreName(app->display, app->window, "Welcome to GnuChan");
+    XStoreName(app->display, app->window, "GnuChan Welcome");
     XSizeHints hints;
     memset(&hints, 0, sizeof(hints));
     hints.flags = PMinSize;
@@ -684,7 +780,7 @@ static int run_window(App *app) {
     XSetWMProtocols(app->display, app->window, &app->wm_delete, 1);
     XSelectInput(app->display, app->window,
                  ExposureMask | StructureNotifyMask | ButtonPressMask |
-                 KeyPressMask);
+                 ButtonReleaseMask | PointerMotionMask | KeyPressMask);
     app->gc = XCreateGC(app->display, app->window, 0, NULL);
     if (init_xft(app) != 0) {
         fprintf(stderr, "GnuChanWelcome: cannot initialize Xft fonts or colors\n");
@@ -729,6 +825,15 @@ static int run_window(App *app) {
             else if (event.xbutton.button == Button5) scroll_by(app, 48);
             else if (event.xbutton.button == Button1)
                 on_click(app, event.xbutton.x, event.xbutton.y);
+            break;
+        case MotionNotify:
+            if (app->scrollbar_drag)
+                scroll_to_pointer(app, event.xmotion.y,
+                                  app->scrollbar_drag_offset);
+            break;
+        case ButtonRelease:
+            if (event.xbutton.button == Button1)
+                app->scrollbar_drag = 0;
             break;
         case KeyPress: {
             KeySym key = XLookupKeysym(&event.xkey, 0);

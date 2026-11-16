@@ -2,3 +2,5 @@ __pycache__/
 *.py[cod]
 /build/
 /.test-install-root/
+*.pyc
+*.pyo
