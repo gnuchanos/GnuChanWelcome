@@ -1,6 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <X11/Xlib.h>
+
+#include "gnuchan_lang.h"
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 #include <X11/Xft/Xft.h>
@@ -37,14 +39,14 @@ typedef struct Program {
 } Program;
 
 typedef struct Palette {
-    const char *background;
-    const char *sidebar;
-    const char *selection;
-    const char *panel;
-    const char *edge;
-    const char *text;
-    const char *muted;
-    const char *accent;
+    char background[16];
+    char sidebar[16];
+    char selection[16];
+    char panel[16];
+    char edge[16];
+    char text[16];
+    char muted[16];
+    char accent[16];
 } Palette;
 
 typedef struct App {
@@ -78,7 +80,7 @@ typedef struct App {
     char config_path[PATH_MAX];
 } App;
 
-static const Palette purple = {
+static Palette purple = {
     "#1a0b2e", "#140826", "#32143f", "#241033",
     "#7b2cbf", "#e0c3fc", "#9d7bba", "#c77dff"
 };
@@ -517,7 +519,7 @@ static int config_path(App *app, const char *override) {
                < (int)sizeof(app->config_path) ? 0 : -1;
 }
 
-static int config_read(const char *path, int *complete, int report) {
+static int config_read(const char *path, int *complete, int report, Palette *pal) {
     FILE *file = fopen(path, "r");
     *complete = 0;
     if (!file) {
@@ -563,12 +565,19 @@ static int config_read(const char *path, int *complete, int report) {
             value++;
             end[-1] = '\0';
         }
-        if ((size_t)(key_end - start) == strlen("FirstRunComplete") &&
-            strncmp(start, "FirstRunComplete", strlen("FirstRunComplete")) == 0) {
+        size_t klen = (size_t)(key_end - start);
+        if (klen == strlen("FirstRunComplete") &&
+            strncmp(start, "FirstRunComplete", klen) == 0) {
             *complete = strcmp(value, "true") == 0 ||
                         strcmp(value, "TRUE") == 0 ||
                         strcmp(value, "yes") == 0 ||
                         strcmp(value, "1") == 0;
+        } else if (pal) {
+            if (klen==10 && strncmp(start,"Background",10)==0) snprintf(pal->background,sizeof(pal->background),"%s",value);
+            else if (klen==5 && strncmp(start,"Panel",5)==0) snprintf(pal->panel,sizeof(pal->panel),"%s",value);
+            else if (klen==4 && strncmp(start,"Text",4)==0) snprintf(pal->text,sizeof(pal->text),"%s",value);
+            else if (klen==6 && strncmp(start,"Accent",6)==0) snprintf(pal->accent,sizeof(pal->accent),"%s",value);
+            else if (klen==6 && strncmp(start,"Border",6)==0) snprintf(pal->edge,sizeof(pal->edge),"%s",value);
         }
     }
     free(line);
@@ -653,7 +662,47 @@ static void open_settings(App *app) {
     }
 }
 
+static void apply_system_theme_palette(Palette *p) {
+    const char *home = getenv("HOME");
+    char path[1024]; path[0]='\0';
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    if (xdg && xdg[0]) snprintf(path,sizeof(path),"%s/GnuChanSettings/system.conf",xdg);
+    else if (home && home[0]) snprintf(path,sizeof(path),"%s/.config/GnuChanSettings/system.conf",home);
+    char name[64] = "Purple";
+    FILE *f = path[0] ? fopen(path,"r") : NULL;
+    if (f) {
+        char line[256];
+        while (fgets(line,sizeof(line),f)) {
+            char *eq=strchr(line,'='); if(!eq) continue; *eq='\0';
+            char *k=line; while(*k==' '||*k=='\t') k++; char *ke=k+strlen(k); while(ke>k && (ke[-1]==' '||ke[-1]=='\t'||ke[-1]=='\r'||ke[-1]=='\n')) *--ke='\0';
+            if (strcmp(k,"ThemeColor")!=0) continue;
+            char *v=eq+1; while(*v==' '||*v=='\t') v++; char *ve=v+strlen(v); while(ve>v && (ve[-1]==' '||ve[-1]=='\t'||ve[-1]=='\r'||ve[-1]=='\n'||ve[-1]=='"')) *--ve='\0'; if(*v=='"') v++;
+            snprintf(name,sizeof(name),"%s",v); break;
+        }
+        fclose(f);
+    }
+    typedef struct { const char *n,*bg,*sidebar,*selection,*panel,*edge,*text,*muted,*accent; } P;
+    static const P presets[] = {
+        {"Purple","#1a0b2e","#140826","#32143f","#241033","#7b2cbf","#e0c3fc","#9d7bba","#c77dff"},
+        {"Black", "#101010","#151515","#383838","#202020","#666666","#f5f5f5","#b8b8b8","#c4c4c4"},
+        {"White", "#ffffff","#f0f0f0","#d4d4d4","#e8e8e8","#666666","#171717","#5a5a5a","#414141"},
+        {"Gray",  "#101010","#151515","#383838","#202020","#666666","#f5f5f5","#b8b8b8","#a0a0a0"},
+        {"Blue",  "#161e27","#1b2430","#40566f","#27323f","#5e82aa","#ebf0f5","#a4b4c6","#55a5ff"},
+        {"Green", "#17231a","#1c2a20","#41634a","#28382c","#61966f","#ebf2ed","#a5bdab","#5bd27a"},
+        {"Orange","#271e16","#2f241a","#6f543f","#3f3127","#aa7e5d","#f5efeb","#c6b2a3","#ff9c52"},
+        {"Yellow","#252214","#2d2918","#695f39","#3b3623","#a09053","#f4f2e9","#c1ba9f","#e7c43c"},
+        {"Red",   "#27181a","#2f1d20","#6f4449","#3f292c","#aa666e","#f5eced","#c6a7ab","#ff6678"},
+        {"Pink",  "#271a20","#2f2027","#6f495b","#3f2c35","#aa6e8a","#f5edf1","#c6abb7","#ff78b7"},
+    };
+    const P *pr=&presets[0];
+    for(size_t i=0;i<sizeof(presets)/sizeof(presets[0]);i++) if(strcmp(name,presets[i].n)==0){pr=&presets[i];break;}
+    strcpy(p->background,pr->bg); strcpy(p->sidebar,pr->sidebar); strcpy(p->selection,pr->selection);
+    strcpy(p->panel,pr->panel); strcpy(p->edge,pr->edge); strcpy(p->text,pr->text);
+    strcpy(p->muted,pr->muted); strcpy(p->accent,pr->accent);
+}
+
 static int init_xft(App *app) {
+    apply_system_theme_palette(&purple);
     if (!color_alloc(app, &app->background, purple.background) ||
         !color_alloc(app, &app->sidebar, purple.sidebar) ||
         !color_alloc(app, &app->selection, purple.selection) ||
@@ -866,6 +915,7 @@ static int run_window(App *app) {
 }
 
 int main(int argc, char **argv) {
+    gnuchan_lang_init();
     App app;
     memset(&app, 0, sizeof(app));
     int first_run = 0;
@@ -897,7 +947,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     int complete = 0;
-    if (config_read(app.config_path, &complete, 1) != 0) return 1;
+    if (config_read(app.config_path, &complete, 1, &purple) != 0) return 1;
     if (check_config) {
         printf("Welcome config is valid: %s\n", app.config_path);
         return 0;
