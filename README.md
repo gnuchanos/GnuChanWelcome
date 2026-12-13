@@ -20,11 +20,11 @@ sudo apt install build-essential pkg-config libx11-dev libxft-dev
 Build and run focused tests with:
 
 ```sh
-make
-make test
+python3 makefile.py build
+python3 makefile.py test
 ```
 
-`make test` validates command-line/configuration behavior, staged
+`python3 makefile.py test` validates command-line/configuration behavior, staged
 install/uninstall, and (when available) the X11 window under Xvfb. To run the
 application:
 

@@ -18,7 +18,7 @@
 #include <sys/wait.h>
 
 #define APP_NAME "GnuChanWelcome"
-#define VERSION "0.2.0"
+#define VERSION "1.1"
 #define PROGRAM_COUNT 24
 #define TAB_COUNT 4
 #define WINDOW_WIDTH 920
@@ -147,6 +147,22 @@ static void draw_rect(App *app, int x, int y, unsigned int width,
                       unsigned int height, XftColor *color) {
     set_gc_color(app, pixel_from_color(app, color));
     XDrawRectangle(app->display, app->window, app->gc, x, y, width, height);
+}
+
+static void draw_bevel_rect(App *app, int x, int y, unsigned int width,
+                            unsigned int height) {
+    draw_rect(app, x, y, width, height, &app->edge);
+    set_gc_color(app, pixel_from_color(app, &app->muted));
+    XDrawLine(app->display, app->window, app->gc, x + 1, y + 1,
+              x + (int)width - 2, y + 1);
+    XDrawLine(app->display, app->window, app->gc, x + 1, y + 1,
+              x + 1, y + (int)height - 2);
+    set_gc_color(app, pixel_from_color(app, &app->background));
+    XDrawLine(app->display, app->window, app->gc, x + 1,
+              y + (int)height - 2, x + (int)width - 2,
+              y + (int)height - 2);
+    XDrawLine(app->display, app->window, app->gc, x + (int)width - 2,
+              y + 1, x + (int)width - 2, y + (int)height - 2);
 }
 
 static void text_at(App *app, XftFont *font, XftColor *color, int x, int baseline,
@@ -280,6 +296,8 @@ static void draw_header(App *app) {
     text_at(app, app->bold, &app->text, 24, 34, "Welcome to GnuChan");
     text_at(app, app->font, &app->muted, 24, 58, tab_descriptions[app->tab]);
 
+    fill_rect(app, 12, 68, (unsigned int)(app->width - 24), 36, &app->sidebar);
+    draw_rect(app, 12, 68, (unsigned int)(app->width - 24), 36, &app->edge);
     int x = 20;
     int y = 72;
     int available = app->width - 40;
@@ -305,7 +323,7 @@ static void draw_header(App *app) {
     for (int i = 0; i < TAB_COUNT; i++) {
         if (i == app->tab) {
             fill_rect(app, x, y, (unsigned int)widths[i], 28, &app->selection);
-            draw_rect(app, x, y, (unsigned int)widths[i], 28, &app->edge);
+            draw_bevel_rect(app, x, y, (unsigned int)widths[i], 28);
         }
         text_at(app, app->bold, i == app->tab ? &app->accent : &app->text,
                 x + 12, y + 19, tab_titles[i]);
@@ -316,7 +334,7 @@ static void draw_header(App *app) {
 static void draw_welcome_page(App *app, int x, int y, int width, int height) {
     (void)height;
     fill_rect(app, x, y, (unsigned int)width, 260, &app->panel);
-    draw_rect(app, x, y, (unsigned int)width, 260, &app->edge);
+    draw_bevel_rect(app, x, y, (unsigned int)width, 260);
     text_at(app, app->bold, &app->accent, x + TEXT_MARGIN, y + 36,
             "Your GnuChan desktop is ready");
     draw_wrapped(app,
@@ -341,7 +359,7 @@ static void draw_program_card(App *app, const Program *program, int x, int y,
     int available = width - 2 * margin;
     int line_height = app->font->ascent + app->font->descent + 3;
     fill_rect(app, x, y, (unsigned int)width, (unsigned int)height, &app->panel);
-    draw_rect(app, x, y, (unsigned int)width, (unsigned int)height, &app->edge);
+    draw_bevel_rect(app, x, y, (unsigned int)width, (unsigned int)height);
     int baseline = y + margin + app->bold->ascent;
     text_at(app, app->bold, &app->accent, text_x, baseline, program->name);
     baseline += app->bold->descent + 10;
@@ -378,14 +396,14 @@ static void draw_footer(App *app) {
     int settings_x = done_x - 10 - settings_w;
     fill_rect(app, settings_x, button_y, (unsigned int)settings_w,
               (unsigned int)button_h, &app->panel);
-    draw_rect(app, settings_x, button_y, (unsigned int)settings_w,
-              (unsigned int)button_h, &app->edge);
+    draw_bevel_rect(app, settings_x, button_y, (unsigned int)settings_w,
+                    (unsigned int)button_h);
     text_at(app, app->bold, &app->text, settings_x + 14, button_y + 23,
             settings_label);
     fill_rect(app, done_x, button_y, (unsigned int)done_w,
               (unsigned int)button_h, &app->selection);
-    draw_rect(app, done_x, button_y, (unsigned int)done_w,
-              (unsigned int)button_h, &app->edge);
+    draw_bevel_rect(app, done_x, button_y, (unsigned int)done_w,
+                    (unsigned int)button_h);
     text_at(app, app->bold, &app->accent, done_x + 14, button_y + 23, "Done");
     text_at(app, app->font, &app->muted, 22, button_y + 22,
             "Scroll with the mouse wheel or Page Up / Page Down");
@@ -479,6 +497,8 @@ static void draw_page(App *app) {
         fill_rect(app, scrollbar_x, thumb_y, SCROLLBAR_WIDTH,
                   (unsigned int)thumb_height, &app->accent);
     }
+    draw_bevel_rect(app, x, y, (unsigned int)body_width,
+                    (unsigned int)view_height);
     draw_footer(app);
     XFlush(app->display);
 }
@@ -621,12 +641,21 @@ static int save_complete(const char *path) {
     }
     if (make_directories(directory) != 0) return -1;
     char temporary[PATH_MAX];
-    if (snprintf(temporary, sizeof(temporary), "%s.new.%ld",
-                 path, (long)getpid()) >= (int)sizeof(temporary)) return -1;
-    FILE *file = fopen(temporary, "w");
-    if (!file) {
+    if (snprintf(temporary, sizeof(temporary), "%s.new.XXXXXX",
+                 path) >= (int)sizeof(temporary)) return -1;
+    int temporary_fd = mkstemp(temporary);
+    if (temporary_fd < 0) {
         fprintf(stderr, "GnuChanWelcome: cannot write %s: %s\n",
                 temporary, strerror(errno));
+        return -1;
+    }
+    FILE *file = fdopen(temporary_fd, "w");
+    if (!file) {
+        int saved_errno = errno;
+        close(temporary_fd);
+        unlink(temporary);
+        fprintf(stderr, "GnuChanWelcome: cannot write %s: %s\n",
+                temporary, strerror(saved_errno));
         return -1;
     }
     int okay = fprintf(file, "# GnuChan Welcome first-run state\n"
@@ -876,6 +905,13 @@ static int run_window(App *app) {
                 on_click(app, event.xbutton.x, event.xbutton.y);
             break;
         case MotionNotify:
+            while (XPending(app->display)) {
+                XEvent next;
+                XPeekEvent(app->display, &next);
+                if (next.type != MotionNotify || next.xmotion.window != event.xmotion.window) break;
+                XNextEvent(app->display, &next);
+                event = next;
+            }
             if (app->scrollbar_drag)
                 scroll_to_pointer(app, event.xmotion.y,
                                   app->scrollbar_drag_offset);

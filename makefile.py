@@ -64,7 +64,8 @@ def test():
 def install():
     build()
     prefix = Path(os.environ.get("PREFIX", "/usr/local"))
-    destdir = Path(os.environ.get("DESTDIR", "/"))
+    destdir_env = os.environ.get("DESTDIR", "/") or "/"
+    destdir = Path(destdir_env)
     sysconfdir = Path(os.environ.get("SYSCONFDIR", "/etc"))
     if not sysconfdir.is_absolute():
         sysconfdir = Path("/") / sysconfdir
@@ -86,7 +87,8 @@ def install():
 
 def uninstall():
     prefix = Path(os.environ.get("PREFIX", "/usr/local"))
-    destdir = Path(os.environ.get("DESTDIR", "/"))
+    destdir_env = os.environ.get("DESTDIR", "/") or "/"
+    destdir = Path(destdir_env)
     sysconfdir = Path(os.environ.get("SYSCONFDIR", "/etc"))
     if not sysconfdir.is_absolute():
         sysconfdir = Path("/") / sysconfdir

@@ -23,7 +23,7 @@ AUTOSTART_ENTRY="$STAGE/etc/xdg/autostart/gnuchan-welcome.desktop"
 test -x "$PROGRAM"
 test -f "$MENU_ENTRY"
 test -f "$AUTOSTART_ENTRY"
-test "$("$PROGRAM" --version)" = "GnuChanWelcome 0.2.0"
+test "$("$PROGRAM" --version)" = "GnuChanWelcome 1.1"
 
 STATE="$STAGE/home/gnuchan/.config/GnuChanWelcome/welcome.conf"
 mkdir -p "$(dirname "$STATE")"

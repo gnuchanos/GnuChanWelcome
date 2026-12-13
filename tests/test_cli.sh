@@ -10,7 +10,7 @@ trap 'rm -f "$VALID" "$INVALID"' EXIT HUP INT TERM
 printf '# first run state\nFirstRunComplete = true\n' > "$VALID"
 printf 'not a setting\n' > "$INVALID"
 
-"$PROGRAM" --version | grep -Fx 'GnuChanWelcome 0.2.0'
+"$PROGRAM" --version | grep -Fx 'GnuChanWelcome 1.1'
 "$PROGRAM" --check-config --config "$VALID" >/dev/null
 if "$PROGRAM" --check-config --config "$INVALID" >/dev/null 2>&1; then
     echo "malformed config was accepted" >&2
