@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
+#include "gnuchan_crash_notify.h"
 #include <X11/Xlib.h>
 
 #include "gnuchan_lang.h"
@@ -296,8 +297,8 @@ static void draw_header(App *app) {
     text_at(app, app->bold, &app->text, 24, 34, "Welcome to GnuChan");
     text_at(app, app->font, &app->muted, 24, 58, tab_descriptions[app->tab]);
 
-    fill_rect(app, 12, 68, (unsigned int)(app->width - 24), 36, &app->sidebar);
-    draw_rect(app, 12, 68, (unsigned int)(app->width - 24), 36, &app->edge);
+    fill_rect(app, 12, 68, (unsigned int)(app->width - 24), 40, &app->sidebar);
+    draw_rect(app, 12, 68, (unsigned int)(app->width - 24), 40, &app->edge);
     int x = 20;
     int y = 72;
     int available = app->width - 40;
@@ -322,8 +323,8 @@ static void draw_header(App *app) {
 
     for (int i = 0; i < TAB_COUNT; i++) {
         if (i == app->tab) {
-            fill_rect(app, x, y, (unsigned int)widths[i], 28, &app->selection);
-            draw_bevel_rect(app, x, y, (unsigned int)widths[i], 28);
+            fill_rect(app, x, y, (unsigned int)widths[i], 32, &app->selection);
+            draw_bevel_rect(app, x, y, (unsigned int)widths[i], 32);
         }
         text_at(app, app->bold, i == app->tab ? &app->accent : &app->text,
                 x + 12, y + 19, tab_titles[i]);
@@ -528,15 +529,15 @@ static int config_path(App *app, const char *override) {
     }
     const char *xdg = getenv("XDG_CONFIG_HOME");
     const char *home = getenv("HOME");
-    if (xdg && xdg[0]) {
-        return snprintf(app->config_path, sizeof(app->config_path),
-                        "%s/GnuChanWelcome/welcome.conf", xdg)
-                   < (int)sizeof(app->config_path) ? 0 : -1;
+    if (xdg && xdg[0] == '/') {
+        int n = snprintf(app->config_path, sizeof(app->config_path),
+                         "%s/GnuChanWelcome/welcome.conf", xdg);
+        return n >= 0 && (size_t)n < sizeof(app->config_path) ? 0 : -1;
     }
     if (!home || !home[0]) return -1;
-    return snprintf(app->config_path, sizeof(app->config_path),
-                    "%s/.config/GnuChanWelcome/welcome.conf", home)
-               < (int)sizeof(app->config_path) ? 0 : -1;
+    int n = snprintf(app->config_path, sizeof(app->config_path),
+                     "%s/.config/GnuChanWelcome/welcome.conf", home);
+    return n >= 0 && (size_t)n < sizeof(app->config_path) ? 0 : -1;
 }
 
 static int config_read(const char *path, int *complete, int report, Palette *pal) {
@@ -548,11 +549,26 @@ static int config_read(const char *path, int *complete, int report, Palette *pal
                             path, strerror(errno));
         return -1;
     }
+    struct stat info;
+    if (fstat(fileno(file), &info) != 0 || !S_ISREG(info.st_mode) ||
+        info.st_size < 0 || info.st_size > 1024 * 1024) {
+        if (report) fprintf(stderr, "GnuChanWelcome: %s: config must be a regular file no larger than 1 MiB\n", path);
+        fclose(file);
+        return -1;
+    }
     char *line = NULL;
     size_t capacity = 0;
     unsigned long line_number = 0;
+    size_t total_bytes = 0;
     int result = 0;
     while (getline(&line, &capacity, file) >= 0) {
+        size_t line_size = strlen(line);
+        if (line_size > 1024 * 1024 - total_bytes) {
+            if (report) fprintf(stderr, "GnuChanWelcome: %s: config exceeds 1 MiB\n", path);
+            result = -1;
+            break;
+        }
+        total_bytes += line_size;
         line_number++;
         char *start = line;
         while (*start == ' ' || *start == '\t') start++;
@@ -695,7 +711,7 @@ static void apply_system_theme_palette(Palette *p) {
     const char *home = getenv("HOME");
     char path[1024]; path[0]='\0';
     const char *xdg = getenv("XDG_CONFIG_HOME");
-    if (xdg && xdg[0]) snprintf(path,sizeof(path),"%s/GnuChanSettings/system.conf",xdg);
+    if (xdg && xdg[0] == '/') snprintf(path,sizeof(path),"%s/GnuChanSettings/system.conf",xdg);
     else if (home && home[0]) snprintf(path,sizeof(path),"%s/.config/GnuChanSettings/system.conf",home);
     char name[64] = "Purple";
     FILE *f = path[0] ? fopen(path,"r") : NULL;
@@ -890,12 +906,22 @@ static int run_window(App *app) {
             if (event.xexpose.count == 0) draw_page(app);
             break;
         case ConfigureNotify:
-            if (event.xconfigure.width != app->width ||
-                event.xconfigure.height != app->height) {
-                app->width = event.xconfigure.width;
-                app->height = event.xconfigure.height;
-                measure_content(app);
-                draw_page(app);
+            {
+                int width = event.xconfigure.width;
+                int height = event.xconfigure.height;
+                XEvent newer;
+                while (XCheckTypedWindowEvent(app->display, app->window,
+                                              ConfigureNotify, &newer)) {
+                    width = newer.xconfigure.width;
+                    height = newer.xconfigure.height;
+                }
+                if (width > 0 && height > 0 &&
+                    (width != app->width || height != app->height)) {
+                    app->width = width;
+                    app->height = height;
+                    measure_content(app);
+                    draw_page(app);
+                }
             }
             break;
         case ButtonPress:
@@ -951,6 +977,7 @@ static int run_window(App *app) {
 }
 
 int main(int argc, char **argv) {
+    (void)gnuchan_crash_notify_install("GnuChanWelcome");
     gnuchan_lang_init();
     App app;
     memset(&app, 0, sizeof(app));

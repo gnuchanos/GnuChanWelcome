@@ -29,7 +29,7 @@ static char *read_whole_file(const char *path, size_t *out_len) {
         return NULL;
     }
     long sz = ftell(f);
-    if (sz < 0) {
+    if (sz < 0 || sz > 1024 * 1024) {
         fclose(f);
         return NULL;
     }
@@ -40,7 +40,12 @@ static char *read_whole_file(const char *path, size_t *out_len) {
         return NULL;
     }
     size_t rd = fread(buf, 1, (size_t)sz, f);
+    int read_error = ferror(f);
     fclose(f);
+    if (rd != (size_t)sz || read_error) {
+        free(buf);
+        return NULL;
+    }
     buf[rd] = '\0';
     if (out_len) {
         *out_len = rd;
@@ -124,13 +129,15 @@ static const char *find_flat_value(const char *text, const char *key,
 void gnuchan_lang_init(void) {
     char path[512];
     const char *xdg = getenv("XDG_CONFIG_HOME");
-    if (xdg && xdg[0]) {
-        snprintf(path, sizeof(path), "%s/GnuChanSettings/system.conf", xdg);
+    if (xdg && xdg[0] == '/') {
+        int n = snprintf(path, sizeof(path), "%s/GnuChanSettings/system.conf", xdg);
+        if (n < 0 || (size_t)n >= sizeof(path)) return;
     } else {
         const char *home = getenv("HOME");
-        if (home && home[0]) {
-            snprintf(path, sizeof(path), "%s/.config/GnuChanSettings/system.conf",
-                     home);
+        if (home && home[0] == '/') {
+            int n = snprintf(path, sizeof(path), "%s/.config/GnuChanSettings/system.conf",
+                             home);
+            if (n < 0 || (size_t)n >= sizeof(path)) return;
         } else {
             snprintf(path, sizeof(path), "%s", LANG_CONFIG_FILE);
         }
